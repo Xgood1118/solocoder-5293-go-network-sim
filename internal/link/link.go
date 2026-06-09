@@ -5,7 +5,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/netsim/netsim/internal/packet"
 	"github.com/netsim/netsim/internal/sim"
 )
 

@@ -594,5 +594,5 @@ func createMeshScenario(duration float64) ScenarioConfig {
 	}
 }
 
-func _ = dns.NewDNSServer
-func _ = firewall.NewFirewall
+var _ = dns.NewDNSServer
+var _ = firewall.NewFirewall
