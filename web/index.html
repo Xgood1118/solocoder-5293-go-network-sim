@@ -1,0 +1,874 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>网络协议模拟器</title>
+    <script src="https://d3js.org/d3.v7.min.js"></script>
+    <script src="wasm_exec.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: #1a1a2e;
+            color: #eee;
+            display: flex;
+            height: 100vh;
+            overflow: hidden;
+        }
+
+        .sidebar {
+            width: 300px;
+            background: #16213e;
+            padding: 20px;
+            overflow-y: auto;
+            border-right: 1px solid #0f3460;
+        }
+
+        .sidebar h2 {
+            color: #e94560;
+            margin-bottom: 20px;
+            font-size: 18px;
+        }
+
+        .sidebar h3 {
+            color: #e94560;
+            margin: 20px 0 10px 0;
+            font-size: 14px;
+            border-bottom: 1px solid #0f3460;
+            padding-bottom: 5px;
+        }
+
+        .control-group {
+            margin-bottom: 15px;
+        }
+
+        .control-group label {
+            display: block;
+            margin-bottom: 5px;
+            font-size: 12px;
+            color: #aaa;
+        }
+
+        .control-group input,
+        .control-group select {
+            width: 100%;
+            padding: 6px 10px;
+            background: #0f3460;
+            border: 1px solid #533483;
+            color: #fff;
+            border-radius: 4px;
+            font-size: 12px;
+        }
+
+        .btn {
+            padding: 8px 16px;
+            background: #e94560;
+            border: none;
+            color: #fff;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 12px;
+            margin-right: 5px;
+            margin-bottom: 5px;
+            transition: background 0.2s;
+        }
+
+        .btn:hover {
+            background: #ff6b6b;
+        }
+
+        .btn-secondary {
+            background: #533483;
+        }
+
+        .btn-secondary:hover {
+            background: #6c4eb0;
+        }
+
+        .btn-success {
+            background: #4ecdc4;
+        }
+
+        .btn-success:hover {
+            background: #6ee7de;
+        }
+
+        .main-content {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .toolbar {
+            background: #16213e;
+            padding: 10px 20px;
+            border-bottom: 1px solid #0f3460;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .toolbar h1 {
+            font-size: 18px;
+            color: #e94560;
+            margin-right: auto;
+        }
+
+        .canvas-container {
+            flex: 1;
+            position: relative;
+            overflow: hidden;
+        }
+
+        svg {
+            width: 100%;
+            height: 100%;
+        }
+
+        .stats-panel {
+            position: absolute;
+            top: 10px;
+            right: 10px;
+            background: rgba(22, 33, 62, 0.9);
+            padding: 15px;
+            border-radius: 8px;
+            border: 1px solid #0f3460;
+            min-width: 200px;
+        }
+
+        .stats-panel h4 {
+            color: #e94560;
+            margin-bottom: 10px;
+            font-size: 13px;
+        }
+
+        .stat-item {
+            display: flex;
+            justify-content: space-between;
+            margin-bottom: 6px;
+            font-size: 12px;
+        }
+
+        .stat-item .label {
+            color: #aaa;
+        }
+
+        .stat-item .value {
+            color: #4ecdc4;
+            font-weight: bold;
+        }
+
+        .node {
+            cursor: move;
+        }
+
+        .node circle {
+            stroke: #fff;
+            stroke-width: 2px;
+            transition: r 0.2s;
+        }
+
+        .node:hover circle {
+            stroke: #e94560;
+            stroke-width: 3px;
+        }
+
+        .node text {
+            fill: #fff;
+            font-size: 11px;
+            text-anchor: middle;
+            pointer-events: none;
+        }
+
+        .node.host circle { fill: #4ecdc4; }
+        .node.router circle { fill: #e94560; }
+        .node.switch circle { fill: #ffd93d; }
+        .node.firewall circle { fill: #6c5ce7; }
+        .node.dns_server circle { fill: #fd79a8; }
+
+        .link {
+            stroke: #533483;
+            stroke-width: 3;
+            fill: none;
+            transition: stroke 0.2s;
+        }
+
+        .link:hover {
+            stroke: #e94560;
+        }
+
+        .link.down {
+            stroke: #666;
+            stroke-dasharray: 5,5;
+        }
+
+        .link-label {
+            fill: #aaa;
+            font-size: 10px;
+            pointer-events: none;
+        }
+
+        .packet {
+            fill: #ffd93d;
+        }
+
+        .info-panel {
+            position: absolute;
+            bottom: 10px;
+            left: 10px;
+            background: rgba(22, 33, 62, 0.9);
+            padding: 15px;
+            border-radius: 8px;
+            border: 1px solid #0f3460;
+            max-width: 300px;
+            max-height: 200px;
+            overflow-y: auto;
+            display: none;
+        }
+
+        .info-panel h4 {
+            color: #e94560;
+            margin-bottom: 10px;
+        }
+
+        .info-panel .info-row {
+            display: flex;
+            justify-content: space-between;
+            font-size: 11px;
+            margin-bottom: 4px;
+        }
+
+        .info-panel .info-row .key {
+            color: #aaa;
+        }
+
+        .info-panel .info-row .val {
+            color: #4ecdc4;
+        }
+
+        .speed-control {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .speed-control input[type="range"] {
+            width: 80px;
+        }
+
+        .legend {
+            position: absolute;
+            bottom: 10px;
+            right: 10px;
+            background: rgba(22, 33, 62, 0.9);
+            padding: 10px;
+            border-radius: 8px;
+            border: 1px solid #0f3460;
+        }
+
+        .legend-item {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            margin-bottom: 4px;
+            font-size: 11px;
+        }
+
+        .legend-color {
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+        }
+    </style>
+</head>
+<body>
+    <div class="sidebar">
+        <h2>控制面板</h2>
+
+        <h3>节点控制</h3>
+        <div class="control-group">
+            <label>节点名称</label>
+            <input type="text" id="nodeName" value="主机1">
+        </div>
+        <div class="control-group">
+            <label>节点类型</label>
+            <select id="nodeType">
+                <option value="host">主机</option>
+                <option value="router">路由器</option>
+                <option value="switch">交换机</option>
+                <option value="firewall">防火墙</option>
+                <option value="dns_server">DNS服务器</option>
+            </select>
+        </div>
+        <button class="btn" onclick="addNode()">添加节点</button>
+
+        <h3>链路控制</h3>
+        <div class="control-group">
+            <label>源节点</label>
+            <select id="fromNode">
+                <option value="">选择节点</option>
+            </select>
+        </div>
+        <div class="control-group">
+            <label>源端口</label>
+            <input type="number" id="fromPort" value="0">
+        </div>
+        <div class="control-group">
+            <label>目标节点</label>
+            <select id="toNode">
+                <option value="">选择节点</option>
+            </select>
+        </div>
+        <div class="control-group">
+            <label>目标端口</label>
+            <input type="number" id="toPort" value="0">
+        </div>
+        <div class="control-group">
+            <label>带宽 (Mbps)</label>
+            <input type="number" id="bandwidth" value="100">
+        </div>
+        <div class="control-group">
+            <label>延迟 (ms)</label>
+            <input type="number" id="latency" value="10">
+        </div>
+        <div class="control-group">
+            <label>丢包率 (0-1)</label>
+            <input type="number" id="lossRate" value="0" step="0.01">
+        </div>
+        <button class="btn btn-secondary" onclick="addLink()">添加链路</button>
+
+        <h3>发包测试</h3>
+        <div class="control-group">
+            <label>协议类型</label>
+            <select id="protocol">
+                <option value="icmp">ICMP (Ping)</option>
+                <option value="udp">UDP</option>
+                <option value="tcp">TCP</option>
+            </select>
+        </div>
+        <div class="control-group">
+            <label>目标 IP</label>
+            <input type="text" id="dstIP" value="192.168.2.1">
+        </div>
+        <div class="control-group">
+            <label>源端口</label>
+            <input type="number" id="srcPort" value="12345">
+        </div>
+        <div class="control-group">
+            <label>目标端口</label>
+            <input type="number" id="dstPort" value="80">
+        </div>
+        <div class="control-group">
+            <label>数据内容</label>
+            <input type="text" id="payload" value="Hello Network!">
+        </div>
+        <button class="btn btn-success" onclick="sendPacket()">发送数据包</button>
+
+        <h3>快速场景</h3>
+        <button class="btn btn-secondary" onclick="loadSimpleTopology()">简单拓扑</button>
+        <button class="btn btn-secondary" onclick="loadThreeNodeTopology()">三节点路由</button>
+    </div>
+
+    <div class="main-content">
+        <div class="toolbar">
+            <h1>🌐 网络协议模拟器</h1>
+            <button class="btn btn-success" onclick="startSim()">▶ 开始</button>
+            <button class="btn" onclick="stopSim()">⏹ 停止</button>
+            <button class="btn btn-secondary" onclick="stepSim()">⏭ 步进</button>
+            <div class="speed-control">
+                <span style="font-size: 12px; color: #aaa;">速度:</span>
+                <input type="range" id="speedSlider" min="0.1" max="10" step="0.1" value="1" onchange="setSpeed(this.value)">
+                <span id="speedValue" style="font-size: 12px; color: #4ecdc4;">1x</span>
+            </div>
+            <span id="timeDisplay" style="font-size: 12px; color: #aaa; margin-left: 20px;">时间: 0.00s</span>
+        </div>
+
+        <div class="canvas-container">
+            <svg id="networkCanvas">
+                <defs>
+                    <marker id="arrowhead" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto">
+                        <polygon points="0 0, 10 3.5, 0 7" fill="#533483"/>
+                    </marker>
+                </defs>
+                <g id="links"></g>
+                <g id="packets"></g>
+                <g id="nodes"></g>
+            </svg>
+
+            <div class="stats-panel">
+                <h4>📊 实时统计</h4>
+                <div class="stat-item">
+                    <span class="label">总发包数</span>
+                    <span class="value" id="statPacketsSent">0</span>
+                </div>
+                <div class="stat-item">
+                    <span class="label">总收包数</span>
+                    <span class="value" id="statPacketsRecv">0</span>
+                </div>
+                <div class="stat-item">
+                    <span class="label">丢包数</span>
+                    <span class="value" id="statPacketsLost">0</span>
+                </div>
+                <div class="stat-item">
+                    <span class="label">丢包率</span>
+                    <span class="value" id="statLossRate">0%</span>
+                </div>
+                <div class="stat-item">
+                    <span class="label">吞吐量</span>
+                    <span class="value" id="statThroughput">0 bps</span>
+                </div>
+                <div class="stat-item">
+                    <span class="label">平均延迟</span>
+                    <span class="value" id="statLatency">0 ms</span>
+                </div>
+            </div>
+
+            <div class="info-panel" id="infoPanel">
+                <h4 id="infoTitle">节点信息</h4>
+                <div id="infoContent"></div>
+            </div>
+
+            <div class="legend">
+                <div class="legend-item">
+                    <div class="legend-color" style="background: #4ecdc4;"></div>
+                    <span>主机</span>
+                </div>
+                <div class="legend-item">
+                    <div class="legend-color" style="background: #e94560;"></div>
+                    <span>路由器</span>
+                </div>
+                <div class="legend-item">
+                    <div class="legend-color" style="background: #ffd93d;"></div>
+                    <span>交换机</span>
+                </div>
+                <div class="legend-item">
+                    <div class="legend-color" style="background: #6c5ce7;"></div>
+                    <span>防火墙</span>
+                </div>
+                <div class="legend-item">
+                    <div class="legend-color" style="background: #fd79a8;"></div>
+                    <span>DNS服务器</span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const go = new Go();
+
+        let nodes = [];
+        let links = [];
+        let simulation = null;
+        let svg, nodeGroup, linkGroup, packetGroup;
+        let selectedNode = null;
+
+        async function init() {
+            const result = await WebAssembly.instantiateStreaming(
+                fetch("main.wasm"),
+                go.importObject
+            );
+            go.run(result.instance);
+
+            NetSim.init();
+            NetSim.onUpdate(updateStats);
+
+            setupCanvas();
+            startUpdateLoop();
+        }
+
+        function setupCanvas() {
+            svg = d3.select("#networkCanvas");
+            linkGroup = svg.select("#links");
+            packetGroup = svg.select("#packets");
+            nodeGroup = svg.select("#nodes");
+
+            svg.on("click", function(event) {
+                if (event.target === svg.node()) {
+                    hideInfoPanel();
+                }
+            });
+
+            simulation = d3.forceSimulation()
+                .force("link", d3.forceLink().id(d => d.id).distance(150))
+                .force("charge", d3.forceManyBody().strength(-300))
+                .force("center", d3.forceCenter(window.innerWidth / 2 - 150, window.innerHeight / 2));
+        }
+
+        function addNode() {
+            const name = document.getElementById("nodeName").value;
+            const type = document.getElementById("nodeType").value;
+            const x = Math.random() * 400 + 300;
+            const y = Math.random() * 300 + 100;
+
+            const id = NetSim.addNode(name, type, x, y);
+
+            let portNum = 0;
+            let ipSuffix = nodes.length + 1;
+
+            if (type === "host") {
+                const mac = `00:11:22:33:${padHex(ipSuffix)}:${padHex(ipSuffix)}`;
+                const ip = `192.168.1.${ipSuffix}`;
+                NetSim.addPort(id, 0, "eth0", mac, ip, "255.255.255.0");
+                NetSim.addDirectRoutes(id);
+            } else if (type === "router") {
+                for (let i = 0; i < 4; i++) {
+                    const mac = `00:aa:bb:${padHex(ipSuffix)}:${padHex(i)}:01`;
+                    const ip = `192.168.${ipSuffix + i}.1`;
+                    NetSim.addPort(id, i, `eth${i}`, mac, ip, "255.255.255.0");
+                }
+                NetSim.addDirectRoutes(id);
+            } else if (type === "switch") {
+                for (let i = 0; i < 8; i++) {
+                    const mac = `00:cc:dd:${padHex(ipSuffix)}:${padHex(i)}:01`;
+                    NetSim.addPort(id, i, `eth${i}`, mac, "0.0.0.0", "0.0.0.0");
+                }
+            } else if (type === "dns_server") {
+                const mac = `00:ee:ff:${padHex(ipSuffix)}:01:01`;
+                const ip = `192.168.1.${100 + ipSuffix}`;
+                NetSim.addPort(id, 0, "eth0", mac, ip, "255.255.255.0");
+                NetSim.addDirectRoutes(id);
+            }
+
+            updateNodeSelects();
+            refreshVisualization();
+        }
+
+        function addLink() {
+            const fromNode = document.getElementById("fromNode").value;
+            const toNode = document.getElementById("toNode").value;
+            const fromPort = parseInt(document.getElementById("fromPort").value);
+            const toPort = parseInt(document.getElementById("toPort").value);
+            const bandwidth = parseFloat(document.getElementById("bandwidth").value) * 1000000;
+            const latency = parseFloat(document.getElementById("latency").value);
+            const lossRate = parseFloat(document.getElementById("lossRate").value);
+
+            if (!fromNode || !toNode) {
+                alert("请选择源节点和目标节点");
+                return;
+            }
+
+            if (fromNode === toNode) {
+                alert("源节点和目标节点不能相同");
+                return;
+            }
+
+            const id = NetSim.addLink(fromNode, toNode, fromPort, toPort, bandwidth, latency, lossRate);
+
+            if (!id) {
+                alert("添加链路失败，请检查端口是否存在");
+            }
+
+            refreshVisualization();
+        }
+
+        function sendPacket() {
+            const fromNode = document.getElementById("fromNode").value;
+            const protocol = document.getElementById("protocol").value;
+            const dstIP = document.getElementById("dstIP").value;
+            const srcPort = parseInt(document.getElementById("srcPort").value);
+            const dstPort = parseInt(document.getElementById("dstPort").value);
+            const payload = document.getElementById("payload").value;
+
+            if (!fromNode) {
+                alert("请选择源节点");
+                return;
+            }
+
+            let result;
+            if (protocol === "icmp") {
+                result = NetSim.sendICMP(fromNode, dstIP);
+            } else if (protocol === "udp") {
+                result = NetSim.sendUDP(fromNode, dstIP, srcPort, dstPort, payload);
+            } else if (protocol === "tcp") {
+                result = NetSim.sendTCP(fromNode, dstIP, srcPort, dstPort, payload);
+            }
+
+            if (result) {
+                console.log("数据包已发送");
+            } else {
+                console.log("数据包发送失败");
+            }
+        }
+
+        function startSim() {
+            NetSim.start();
+        }
+
+        function stopSim() {
+            NetSim.stop();
+        }
+
+        function stepSim() {
+            NetSim.step(100);
+            refreshVisualization();
+            updateStatsManually();
+        }
+
+        function setSpeed(value) {
+            NetSim.setSpeed(parseFloat(value));
+            document.getElementById("speedValue").textContent = value + "x";
+        }
+
+        function refreshVisualization() {
+            const nodesData = JSON.parse(NetSim.getNodes());
+            const linksData = JSON.parse(NetSim.getLinks());
+
+            nodes = nodesData;
+            links = linksData;
+
+            updateNodeSelects();
+            updateVisualization();
+        }
+
+        function updateVisualization() {
+            const linkSelection = linkGroup.selectAll("g.link-group")
+                .data(links, d => d.id);
+
+            const linkEnter = linkSelection.enter().append("g")
+                .attr("class", "link-group");
+
+            linkEnter.append("line")
+                .attr("class", d => "link " + (d.state === "down" ? "down" : ""))
+                .on("click", (event, d) => {
+                    showLinkInfo(d);
+                    event.stopPropagation();
+                });
+
+            linkEnter.append("text")
+                .attr("class", "link-label")
+                .text(d => `${d.bandwidth / 1000000}Mbps`);
+
+            linkSelection.exit().remove();
+
+            linkSelection.select("line")
+                .attr("class", d => "link " + (d.state === "down" ? "down" : ""));
+
+            const nodeSelection = nodeGroup.selectAll("g.node")
+                .data(nodes, d => d.id);
+
+            const nodeEnter = nodeSelection.enter().append("g")
+                .attr("class", d => `node ${d.type}`)
+                .call(d3.drag()
+                    .on("start", dragstarted)
+                    .on("drag", dragged)
+                    .on("end", dragended))
+                .on("click", (event, d) => {
+                    showNodeInfo(d);
+                    event.stopPropagation();
+                });
+
+            nodeEnter.append("circle")
+                .attr("r", 25);
+
+            nodeEnter.append("text")
+                .attr("dy", 40)
+                .text(d => d.name);
+
+            nodeSelection.exit().remove();
+
+            simulation.nodes(nodes);
+            simulation.force("link").links(links);
+            simulation.alpha(1).restart();
+
+            simulation.on("tick", () => {
+                linkSelection.select("line")
+                    .attr("x1", d => d.source.x)
+                    .attr("y1", d => d.source.y)
+                    .attr("x2", d => d.target.x)
+                    .attr("y2", d => d.target.y);
+
+                linkSelection.select(".link-label")
+                    .attr("x", d => (d.source.x + d.target.x) / 2)
+                    .attr("y", d => (d.source.y + d.target.y) / 2 - 5);
+
+                nodeSelection
+                    .attr("transform", d => `translate(${d.x}, ${d.y})`);
+            });
+        }
+
+        function dragstarted(event, d) {
+            if (!event.active) simulation.alphaTarget(0.3).restart();
+            d.fx = d.x;
+            d.fy = d.y;
+        }
+
+        function dragged(event, d) {
+            d.fx = event.x;
+            d.fy = event.y;
+        }
+
+        function dragended(event, d) {
+            if (!event.active) simulation.alphaTarget(0);
+            d.fx = null;
+            d.fy = null;
+        }
+
+        function showNodeInfo(nodeData) {
+            const panel = document.getElementById("infoPanel");
+            const title = document.getElementById("infoTitle");
+            const content = document.getElementById("infoContent");
+
+            title.textContent = `节点: ${nodeData.name}`;
+            content.innerHTML = `
+                <div class="info-row"><span class="key">ID</span><span class="val">${nodeData.id}</span></div>
+                <div class="info-row"><span class="key">类型</span><span class="val">${nodeData.type}</span></div>
+                <div class="info-row"><span class="key">位置</span><span class="val">(${nodeData.x.toFixed(0)}, ${nodeData.y.toFixed(0)})</span></div>
+                <div class="info-row"><span class="key">端口数</span><span class="val">${nodeData.ports.length}</span></div>
+                ${nodeData.ports.map(p => `
+                    <div style="margin-top: 8px; padding-top: 8px; border-top: 1px solid #0f3460;">
+                        <div class="info-row"><span class="key">端口 ${p.name}</span><span class="val">${p.up ? 'UP' : 'DOWN'}</span></div>
+                        <div class="info-row"><span class="key">IP</span><span class="val">${p.ip}</span></div>
+                        <div class="info-row"><span class="key">MAC</span><span class="val">${p.mac}</span></div>
+                    </div>
+                `).join('')}
+            `;
+
+            panel.style.display = "block";
+        }
+
+        function showLinkInfo(linkData) {
+            const panel = document.getElementById("infoPanel");
+            const title = document.getElementById("infoTitle");
+            const content = document.getElementById("infoContent");
+
+            title.textContent = `链路: ${linkData.id}`;
+            content.innerHTML = `
+                <div class="info-row"><span class="key">状态</span><span class="val">${linkData.state}</span></div>
+                <div class="info-row"><span class="key">带宽</span><span class="val">${(linkData.bandwidth / 1000000).toFixed(1)} Mbps</span></div>
+                <div class="info-row"><span class="key">延迟</span><span class="val">${linkData.latencyMs.toFixed(1)} ms</span></div>
+                <div class="info-row"><span class="key">丢包率</span><span class="val">${(linkData.lossRate * 100).toFixed(2)}%</span></div>
+                <div class="info-row"><span class="key">源节点</span><span class="val">端口 ${linkData.fromPort}</span></div>
+                <div class="info-row"><span class="key">目标节点</span><span class="val">端口 ${linkData.toPort}</span></div>
+                <div style="margin-top: 10px;">
+                    <button class="btn btn-secondary" onclick="toggleLink('${linkData.id}', '${linkData.state}')">
+                        ${linkData.state === 'up' ? '断开链路' : '恢复链路'}
+                    </button>
+                </div>
+            `;
+
+            panel.style.display = "block";
+        }
+
+        function toggleLink(linkID, currentState) {
+            const newState = currentState === 'up' ? 'down' : 'up';
+            NetSim.setLinkState(linkID, newState);
+            refreshVisualization();
+        }
+
+        function hideInfoPanel() {
+            document.getElementById("infoPanel").style.display = "none";
+        }
+
+        function updateNodeSelects() {
+            const fromSelect = document.getElementById("fromNode");
+            const toSelect = document.getElementById("toNode");
+
+            const currentFrom = fromSelect.value;
+            const currentTo = toSelect.value;
+
+            fromSelect.innerHTML = '<option value="">选择节点</option>';
+            toSelect.innerHTML = '<option value="">选择节点</option>';
+
+            nodes.forEach(n => {
+                fromSelect.innerHTML += `<option value="${n.id}">${n.name}</option>`;
+                toSelect.innerHTML += `<option value="${n.id}">${n.name}</option>`;
+            });
+
+            fromSelect.value = currentFrom;
+            toSelect.value = currentTo;
+        }
+
+        function updateStats(statsJson) {
+            const stats = JSON.parse(statsJson);
+
+            document.getElementById("statPacketsSent").textContent = stats.packetsSent;
+            document.getElementById("statPacketsRecv").textContent = stats.packetsRecv;
+            document.getElementById("statPacketsLost").textContent = stats.packetsLost;
+            document.getElementById("statLossRate").textContent = (stats.lossRate * 100).toFixed(2) + "%";
+            document.getElementById("statThroughput").textContent = formatBytes(stats.throughputBps) + "/s";
+            document.getElementById("statLatency").textContent = stats.avgLatencyMs.toFixed(2) + " ms";
+            document.getElementById("timeDisplay").textContent = "时间: " + (stats.timeMs / 1000).toFixed(2) + "s";
+        }
+
+        function updateStatsManually() {
+            const statsJson = NetSim.getStats();
+            updateStats(statsJson);
+        }
+
+        let updateInterval;
+        function startUpdateLoop() {
+            updateInterval = setInterval(() => {
+                updateStatsManually();
+            }, 500);
+        }
+
+        function formatBytes(bytes) {
+            if (bytes < 1000) return bytes.toFixed(0) + " B";
+            else if (bytes < 1000000) return (bytes / 1000).toFixed(2) + " Kb";
+            else if (bytes < 1000000000) return (bytes / 1000000).toFixed(2) + " Mb";
+            else return (bytes / 1000000000).toFixed(2) + " Gb";
+        }
+
+        function padHex(n) {
+            return n.toString(16).padStart(2, '0');
+        }
+
+        function loadSimpleTopology() {
+            const h1 = NetSim.addNode("主机A", "host", 200, 300);
+            const h2 = NetSim.addNode("主机B", "host", 600, 300);
+            const r1 = NetSim.addNode("路由器R1", "router", 400, 150);
+
+            NetSim.addPort(h1, 0, "eth0", "00:11:22:33:44:01", "192.168.1.1", "255.255.255.0");
+            NetSim.addPort(h2, 0, "eth0", "00:11:22:33:44:02", "192.168.2.1", "255.255.255.0");
+            NetSim.addPort(r1, 0, "eth0", "00:aa:bb:cc:00:01", "192.168.1.254", "255.255.255.0");
+            NetSim.addPort(r1, 1, "eth1", "00:aa:bb:cc:00:02", "192.168.2.254", "255.255.255.0");
+
+            NetSim.addDirectRoutes(h1);
+            NetSim.addDirectRoutes(h2);
+            NetSim.addDirectRoutes(r1);
+
+            NetSim.addStaticRoute(h1, "192.168.2.0", "255.255.255.0", "192.168.1.254", 0, 1);
+            NetSim.addStaticRoute(h2, "192.168.1.0", "255.255.255.0", "192.168.2.254", 0, 1);
+
+            const config = { bandwidth: 100000000, latencyMs: 10, lossRate: 0 };
+            NetSim.addLink(h1, r1, 0, 0, 100000000, 10, 0);
+            NetSim.addLink(h2, r1, 0, 1, 100000000, 10, 0);
+
+            refreshVisualization();
+            document.getElementById("dstIP").value = "192.168.2.1";
+        }
+
+        function loadThreeNodeTopology() {
+            const h1 = NetSim.addNode("主机A", "host", 150, 400);
+            const h2 = NetSim.addNode("主机B", "host", 650, 400);
+            const r1 = NetSim.addNode("路由器R1", "router", 400, 150);
+
+            NetSim.addPort(h1, 0, "eth0", "00:11:22:33:44:01", "10.0.1.1", "255.255.255.0");
+            NetSim.addPort(h2, 0, "eth0", "00:11:22:33:44:02", "10.0.2.1", "255.255.255.0");
+            NetSim.addPort(r1, 0, "eth0", "00:aa:bb:cc:00:01", "10.0.1.254", "255.255.255.0");
+            NetSim.addPort(r1, 1, "eth1", "00:aa:bb:cc:00:02", "10.0.2.254", "255.255.255.0");
+
+            NetSim.addDirectRoutes(h1);
+            NetSim.addDirectRoutes(h2);
+            NetSim.addDirectRoutes(r1);
+
+            NetSim.addStaticRoute(h1, "0.0.0.0", "0.0.0.0", "10.0.1.254", 0, 1);
+            NetSim.addStaticRoute(h2, "0.0.0.0", "0.0.0.0", "10.0.2.254", 0, 1);
+
+            NetSim.addLink(h1, r1, 0, 0, 100000000, 5, 0);
+            NetSim.addLink(h2, r1, 0, 1, 100000000, 5, 0);
+
+            refreshVisualization();
+            document.getElementById("dstIP").value = "10.0.2.1";
+        }
+
+        window.onload = init;
+    </script>
+</body>
+</html>

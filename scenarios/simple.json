@@ -1,0 +1,130 @@
+{
+  "name": "简单双节点通信场景",
+  "duration": 5,
+  "nodes": [
+    {
+      "id": "host1",
+      "name": "主机A",
+      "type": "host",
+      "ports": [
+        {
+          "id": 0,
+          "name": "eth0",
+          "mac": "00:11:22:33:44:01",
+          "ip": "192.168.1.1",
+          "mask": "255.255.255.0"
+        }
+      ],
+      "routes": [
+        {
+          "destination": "192.168.2.0",
+          "mask": "255.255.255.0",
+          "gateway": "192.168.1.254",
+          "interface": 0,
+          "metric": 1
+        }
+      ]
+    },
+    {
+      "id": "host2",
+      "name": "主机B",
+      "type": "host",
+      "ports": [
+        {
+          "id": 0,
+          "name": "eth0",
+          "mac": "00:11:22:33:44:02",
+          "ip": "192.168.2.1",
+          "mask": "255.255.255.0"
+        }
+      ],
+      "routes": [
+        {
+          "destination": "192.168.1.0",
+          "mask": "255.255.255.0",
+          "gateway": "192.168.2.254",
+          "interface": 0,
+          "metric": 1
+        }
+      ]
+    },
+    {
+      "id": "router1",
+      "name": "路由器R1",
+      "type": "router",
+      "ports": [
+        {
+          "id": 0,
+          "name": "eth0",
+          "mac": "00:aa:bb:cc:00:01",
+          "ip": "192.168.1.254",
+          "mask": "255.255.255.0"
+        },
+        {
+          "id": 1,
+          "name": "eth1",
+          "mac": "00:aa:bb:cc:00:02",
+          "ip": "192.168.2.254",
+          "mask": "255.255.255.0"
+        }
+      ],
+      "routes": []
+    }
+  ],
+  "links": [
+    {
+      "id": "link1",
+      "from": "host1",
+      "to": "router1",
+      "fromPort": 0,
+      "toPort": 0,
+      "bandwidth": 100000000,
+      "latencyMs": 5,
+      "lossRate": 0
+    },
+    {
+      "id": "link2",
+      "from": "host2",
+      "to": "router1",
+      "fromPort": 0,
+      "toPort": 1,
+      "bandwidth": 100000000,
+      "latencyMs": 5,
+      "lossRate": 0
+    }
+  ],
+  "flows": [
+    {
+      "id": "flow1",
+      "source": "host1",
+      "destIP": "192.168.2.1",
+      "protocol": "udp",
+      "srcPort": 12345,
+      "dstPort": 80,
+      "rate": 50,
+      "startTime": 0.5,
+      "duration": 4,
+      "payloadSize": 256
+    },
+    {
+      "id": "flow2",
+      "source": "host2",
+      "destIP": "192.168.1.1",
+      "protocol": "udp",
+      "srcPort": 54321,
+      "dstPort": 443,
+      "rate": 30,
+      "startTime": 1,
+      "duration": 3,
+      "payloadSize": 128
+    }
+  ],
+  "faults": [
+    {
+      "type": "link_loss",
+      "target": "link1",
+      "startTime": 2,
+      "duration": 1
+    }
+  ]
+}

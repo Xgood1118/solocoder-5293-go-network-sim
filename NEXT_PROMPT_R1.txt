@@ -1,0 +1,1 @@
+项目跑不起来。go build 编译直接挂掉，internal/packet/packet.go 跟同包下面好几个文件（ethernet.go、ip.go、arp.go、icmp.go、dns.go、tcp.go、udp.go）都重复声明了同名方法（Len 那一批），Go 编译器报了 7 处 already declared。我只跑了 ./cmd/... 跳过 WASM，CLI 入口也还是起不来。检查修复一下。

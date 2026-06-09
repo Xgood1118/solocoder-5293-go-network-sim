@@ -1,0 +1,50 @@
+需求：Go 网络协议模拟器，节点 / 包 / 路由 / 可视化 / 统计 / 故障注入。
+
+背景：组里学计算机网络时想要个交互式模拟器：拖节点、连链路、发包、跑路由协议、看动画。技术栈 Go（后端模拟）+ WebAssembly 跑在浏览器（前端可视化用 D3.js）。也可以纯 CLI 跑 batch 模式（教学用）。
+
+核心功能：
+- 节点：路由器 / 交换机 / 主机 / 防火墙；每个节点有端口、协议栈
+- 链路：节点间连接，带宽 / 延迟 / 丢包率 / 抖动
+- 包：Ethernet 帧、IP 包、TCP 段、UDP 数据报、DNS 查询、ICMP、ARP
+- 路由：静态路由、RIP、OSPF（简化）、BGP（简化）
+- 协议栈：各层独立处理（应用层 → 传输层 → 网络层 → 链路层 → 物理层）
+- 拥塞控制：TCP Reno / Cubic 简化
+- DNS：递归 / 迭代解析
+- 防火墙：基于规则的过滤（IP / 端口 / 协议）
+- 故障注入：随机丢包、链路断开、节点宕机、BGP 路由震荡
+- 可视化：节点位置、链路流量（粗细 / 颜色）、包流动画
+- 统计：吞吐、延迟、丢包率、TCP 重传
+
+涉及模块：
+- `internal/node/`：节点抽象、协议栈
+- `internal/link/`：链路模拟（队列、延迟、丢包）
+- `internal/packet/`：各种包的构造与解析
+- `internal/routing/`：RIP、OSPF、BGP
+- `internal/tcp/`：TCP 状态机、拥塞控制
+- `internal/dns/`：DNS 解析
+- `internal/firewall/`：规则引擎
+- `internal/fault/`：故障注入器
+- `internal/viz/`：WASM 暴露给前端的接口
+- `web/`：D3.js 可视化
+
+注意事项：
+- 时间模拟用虚拟时钟（不要真实 sleep），可加速 / 减速
+- 包传输延迟 = 链路延迟 + 队列等待 + 处理延迟（用 goroutine + channel）
+- 链路带宽限制：用 token bucket 限流
+- 丢包率：每个包按概率随机丢
+- TCP 状态机：LISTEN → SYN_SENT → SYN_RECEIVED → ESTABLISHED → FIN_WAIT → CLOSED
+- 拥塞控制 cwnd：慢启动 → 拥塞避免 → 快速重传 / 快速恢复
+- 三次握手：SYN → SYN+ACK → ACK，建立连接
+- 四次挥手：FIN → ACK → FIN → ACK，关闭连接
+- 路由协议：RIP 用 Bellman-Ford，OSPF 用 Dijkstra（链路状态）
+- BGP 用路径向量，简化为 AS-PATH 长度优选
+- DNS 递归：根 → 顶级域 → 二级域，逐级查询
+- 防火墙规则按顺序匹配，命中即停
+- 故障注入可配置：哪个节点 / 哪条链路 / 什么时间故障 / 持续多久
+- 可视化：D3 force-directed graph 展示拓扑，包用动画从 src 到 dst
+- 统计面板：实时更新吞吐 / 延迟 / 丢包
+- 性能：100 节点 + 1000 包 / 秒不卡（goroutine + channel 调度）
+- 跨平台：Go 编译 + WASM（GOOS=js GOARCH=wasm）+ 浏览器
+- 教学友好：每个协议实现有注释，引用 RFC
+- 测试：核心协议（TCP / IP / DNS）跑标准测试向量
+- CLI 模式：批量跑场景（"3 节点 1 链路跑 100 秒"），输出 JSON 报告
